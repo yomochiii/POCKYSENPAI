@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Twitch Video Player pour VRChat</title>
+    <meta property="og:type" content="video">
+    <meta property="og:video" content="https://player.twitch.tv/?channel=pockysenpai">
+    <meta property="og:video:type" content="video/mp4">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* Lecteur vidéo principal - VRChat va détecter celui-ci */
+        #mainVideo {
+            width: 100%;
+            height: 100vh;
+            background: linear-gradient(45deg, #1a1a2e, #16213e, #0f3460);
+            position: relative;
+        }
+
+        /* Overlay chat par-dessus la vidéo */
+        .chat-overlay {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 400px;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            border-left: 3px solid #9146ff;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-header {
+            padding: 15px;
+            background: linear-gradient(90deg, #9146ff, #6441a4);
+            text-align: center;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 10px;
+            overflow-y: auto;
+            height: calc(100% - 60px);
+        }
+
+        .message {
+            margin: 8px 0;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 6px;
+            border-left: 3px solid #9146ff;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .username {
+            font-weight: bold;
+            margin-right: 8px;
+            color: #ff6b6b;
+        }
+
+        .message-text {
+            word-wrap: break-word;
+            color: #ffffff;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        /* Zone vidéo factice pour que VRChat détecte */
+        .video-content {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 1;
+        }
+
+        .stream-info {
+            font-size: 48px;
+            font-weight: bold;
+            color: #9146ff;
+            text-shadow: 0 0 20px rgba(145, 70, 255, 0.7);
+            margin-bottom: 20px;
+        }
+
+        .stream-status {
+            font-size: 24px;
+            color: #fff;
+            opacity: 0.8;
+        }
+
+        /* Élément vidéo caché que VRChat peut détecter */
+        #hiddenVideo {
+            position: absolute;
+            top: -9999px;
+            left: -9999px;
+            width: 1px;
+            height: 1px;
+        }
+
+        /* Animation du fond */
+        .background-animation {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 20% 50%, rgba(145, 70, 255, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(100, 65, 164, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 40% 80%, rgba(75, 0, 130, 0.1) 0%, transparent 50%);
+            animation: pulse 4s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.6; }
+        }
+
+        /* Indicateurs de stream */
+        .stream-indicators {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            display: flex;
+            gap: 15px;
+        }
+
+        .indicator {
+            padding: 8px 16px;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 20px;
+            border: 1px solid #9146ff;
+            font-size: 14px;
+        }
+
+        .live-dot {
+            width: 10px;
+            height: 10px;
+            background: #ff0000;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.3; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Élément vidéo caché pour la détection VRChat -->
+    <video id="hiddenVideo" autoplay muted loop>
+        <source src="data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAAyJtZGF0" type="video/mp4">
+    </video>
+
+    <!-- Conteneur principal -->
+    <div id="mainVideo">
+        <!-- Animation de fond -->
+        <div class="background-animation"></div>
+
+        <!-- Contenu vidéo principal -->
+        <div class="video-content">
+            <div class="stream-info">🎮 pockysenpai</div>
+            <div class="stream-status">Chat en direct</div>
+        </div>
+
+        <!-- Indicateurs de stream -->
+        <div class="stream-indicators">
+            <div class="indicator">
+                <span class="live-dot"></span>
+                EN DIRECT
+            </div>
+            <div class="indicator">
+                👥 Viewers: <span id="viewerCount">1,234</span>
+            </div>
+            <div class="indicator">
+                💬 Chat actif
+            </div>
+        </div>
+
+        <!-- Overlay chat -->
+        <div class="chat-overlay">
+            <div class="chat-header">
+                💬 Chat de pockysenpai
+            </div>
+            <div class="chat-messages" id="chatMessages">
+                <!-- Les messages apparaîtront ici -->
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tmi.js/1.8.5/tmi.min.js"></script>
+    <script>
+        // Configuration
+        const CHANNEL = 'pockysenpai'; // Change ça pour ton channel
+        let client = null;
+        let messageCount = 0;
+
+        // Messages de démo si pas de connexion réelle
+        const demoMessages = [
+            { user: 'Viewer123', msg: 'Salut pockysenpai! 👋', color: '#FF6B6B' },
+            { user: 'GameFan', msg: 'GG pour ce stream!', color: '#4ECDC4' },
+            { user: 'RegularFollower', msg: 'Tu es trop fort! 🔥', color: '#45B7D1' },
+            { user: 'NewViewer', msg: 'Premier stream que je regarde, c\'est génial!', color: '#96CEB4' },
+            { user: 'pockysenpai', msg: 'Merci tout le monde pour votre soutien! 💜', color: '#9146FF' },
+            { user: 'ChatModerator', msg: 'N\'oubliez pas de follow! ⭐', color: '#FFA07A' },
+            { user: 'ProGamer', msg: 'Cette technique est incroyable!', color: '#DDA0DD' },
+            { user: 'LoyalFan', msg: 'J\'adore tes streams pockysenpai! 💖', color: '#F0E68C' }
+        ];
+
+        let demoIndex = 0;
+
+        // Initialiser la page
+        function init() {
+            console.log('Initialisation de la page pour VRChat...');
+            
+            // Créer la vidéo factice pour VRChat
+            createFakeVideoStream();
+            
+            // Essayer de se connecter au vrai chat Twitch
+            connectToTwitchChat();
+            
+            // Démarrer les messages de démo en parallèle
+            startDemoMessages();
+            
+            // Animer le compteur de viewers
+            animateViewerCount();
+        }
+
+        function createFakeVideoStream() {
+            const video = document.getElementById('hiddenVideo');
+            
+            // Créer un canvas pour générer du contenu vidéo
+            const canvas = document.createElement('canvas');
+            canvas.width = 1920;
+            canvas.height = 1080;
+            const ctx = canvas.getContext('2d');
+            
+            // Animer le canvas
+            function animateCanvas() {
+                // Fond dégradé animé
+                const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+                gradient.addColorStop(0, '#1a1a2e');
+                gradient.addColorStop(0.5, '#16213e');
+                gradient.addColorStop(1, '#0f3460');
+                
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // Texte central
+                ctx.fillStyle = '#9146ff';
+                ctx.font = 'bold 72px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('pockysenpai', canvas.width/2, canvas.height/2);
+                
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '48px Arial';
+                ctx.fillText('Chat Twitch', canvas.width/2, canvas.height/2 + 100);
+                
+                requestAnimationFrame(animateCanvas);
+            }
+            
+            animateCanvas();
+            
+            // Convertir le canvas en stream vidéo
+            try {
+                const stream = canvas.captureStream(30); // 30 FPS
+                video.srcObject = stream;
+            } catch (e) {
+                console.log('Capture stream non supporté, utilisation de data URL');
+            }
+        }
+
+        function connectToTwitchChat() {
+            try {
+                client = new tmi.Client({
+                    channels: [CHANNEL]
+                });
+
+                client.connect().then(() => {
+                    console.log(`Connecté au chat de ${CHANNEL}`);
+                    addSystemMessage(`✅ Connecté au chat de ${CHANNEL}`);
+                }).catch(err => {
+                    console.log('Erreur de connexion Twitch:', err);
+                    addSystemMessage('⚠️ Utilisation du mode démo');
+                });
+
+                client.on('message', (channel, tags, message, self) => {
+                    if (self) return;
+                    addMessage(tags.username, message, tags.color || '#9146ff');
+                });
+
+            } catch (error) {
+                console.log('TMI.js non disponible, utilisation du mode démo');
+                addSystemMessage('💬 Mode démo activé');
+            }
+        }
+
+        function startDemoMessages() {
+            // Ajouter un message de démo toutes les 3-7 secondes
+            setInterval(() => {
+                const msg = demoMessages[demoIndex % demoMessages.length];
+                addMessage(msg.user, msg.msg, msg.color);
+                demoIndex++;
+            }, Math.random() * 4000 + 3000); // Entre 3 et 7 secondes
+        }
+
+        function addMessage(username, message, color = '#9146ff') {
+            const messagesContainer = document.getElementById('chatMessages');
+            const messageElement = document.createElement('div');
+            messageElement.className = 'message';
+
+            messageElement.innerHTML = `
+                <span class="username" style="color: ${color};">${username}:</span>
+                <span class="message-text">${message}</span>
+            `;
+
+            messagesContainer.appendChild(messageElement);
+            messageCount++;
+
+            // Limiter à 50 messages
+            const messages = messagesContainer.children;
+            if (messages.length > 50) {
+                messagesContainer.removeChild(messages[0]);
+            }
+
+            // Auto-scroll
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        function addSystemMessage(text) {
+            const messagesContainer = document.getElementById('chatMessages');
+            const messageElement = document.createElement('div');
+            messageElement.className = 'message';
+            messageElement.style.borderLeft = '3px solid #00ff00';
+            messageElement.innerHTML = `<span style="color: #00ff00; font-style: italic;">${text}</span>`;
+            messagesContainer.appendChild(messageElement);
+        }
+
+        function animateViewerCount() {
+            const viewerElement = document.getElementById('viewerCount');
+            let baseCount = 1234;
+            
+            setInterval(() => {
+                const variation = Math.floor(Math.random() * 20) - 10; // ±10
+                const newCount = Math.max(1000, baseCount + variation);
+                viewerElement.textContent = newCount.toLocaleString();
+                baseCount = newCount;
+            }, 5000);
+        }
+
+        // Démarrer quand la page est chargée
+        document.addEventListener('DOMContentLoaded', init);
+
+        // Assurer la compatibilité VRChat
+        window.addEventListener('load', () => {
+            console.log('Page entièrement chargée pour VRChat');
+            
+            // Signaler à VRChat qu'il y a du contenu vidéo
+            if (window.parent !== window) {
+                try {
+                    window.parent.postMessage({
+                        type: 'video-ready',
+                        source: 'twitch-chat-overlay'
+                    }, '*');
+                } catch (e) {
+                    console.log('PostMessage non disponible');
+                }
+            }
+        });
+    </script>
+</body>
+</html>
